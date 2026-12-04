@@ -49,8 +49,9 @@ export function ModelsPage({ isOwner }) {
     setConnections((current) => ({ ...current, [model.id]: { status: 'checking' } }));
     let result;
     try {
-      if (await verifyModel(model)) {
-        result = { status: 'success' };
+      const verified = await verifyModel(model);
+      if (verified) {
+        result = { status: 'success', latencyMs: verified.latencyMs };
         toast.success(`Kết nối thành công: ${model.name}.`);
       }
     } catch (error) {

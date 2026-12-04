@@ -146,8 +146,13 @@ test('điều hướng, thẻ model và hộp thoại hiển thị theo quyền'
     const checkingCard = renderConnection({ status: 'checking' });
     assert.match(checkingCard, /<button[^>]* disabled=""[^>]*>.*Đang kiểm tra…/);
     assert.doesNotMatch(ownerCard, /disabled=""|Đang kiểm tra…|Kết nối thành công/);
-    assert.match(renderConnection({ status: 'success' }), /role="status"[^>]*>Kết nối thành công/);
-    assert.match(renderConnection({ status: 'error', message: 'Hết thời gian chờ' }), /role="alert"[^>]*>Kết nối thất bại: Hết thời gian chờ/);
+    assert.match(renderConnection({ status: 'success' }), /role="status"[^>]*>Kết nối thành công<\/p>/);
+    for (const latencyMs of [0, 842]) {
+      assert.match(renderConnection({ status: 'success', latencyMs }), new RegExp(`Kết nối thành công · ${latencyMs} ms`));
+    }
+    const failedCard = renderConnection({ status: 'error', message: 'Hết thời gian chờ' });
+    assert.match(failedCard, /role="alert"[^>]*>Kết nối thất bại: Hết thời gian chờ/);
+    assert.doesNotMatch(failedCard, /Kết nối thành công| ms/);
 
     const { ModelDialog } = await vite.ssrLoadModule('/src/components/ModelDialog.jsx');
     const edit = renderToStaticMarkup(createElement(ModelDialog, { model }));

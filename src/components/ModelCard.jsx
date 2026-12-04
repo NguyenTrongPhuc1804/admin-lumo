@@ -30,7 +30,11 @@ export function ModelCard({ model, isOwner, busy, connection, onToggle, onVerify
           <dd className="min-w-0 font-mono text-xs break-all">{model.apiKey || 'Chưa cấu hình'}</dd>
         </div>}
       </dl>
-      {isOwner && connection?.status === 'success' && <p role="status" className="self-start rounded-full bg-mint/40 px-2.5 py-1 text-xs font-semibold text-primary">Kết nối thành công</p>}
+      {isOwner && connection?.status === 'success' && <p role="status" className="self-start rounded-full bg-mint/40 px-2.5 py-1 text-xs font-semibold text-primary">
+        {Number.isInteger(connection.latencyMs) && connection.latencyMs >= 0
+          ? `Kết nối thành công · ${connection.latencyMs} ms`
+          : 'Kết nối thành công'}
+      </p>}
       {isOwner && connection?.status === 'error' && <p role="alert" className="rounded-lg bg-blush/50 px-2.5 py-1.5 text-xs break-words text-danger">Kết nối thất bại: {connection.message}</p>}
       {isOwner && <div className="flex flex-wrap justify-between gap-2 border-t border-line pt-3">
         <button type="button" className="soft-button" disabled={disabled} onClick={() => onVerify(model)}><Icon name={checking ? 'progress_activity' : 'sensors'} className={checking ? 'text-primary motion-safe:animate-spin' : 'text-primary'} />{checking ? 'Đang kiểm tra…' : 'Kiểm tra kết nối'}</button>
