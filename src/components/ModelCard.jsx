@@ -30,6 +30,7 @@ export function ModelCard({ model, isOwner, busy, connection, onToggle, onVerify
           <dd className="min-w-0 font-mono text-xs break-all">{model.apiKey || 'Chưa cấu hình'}</dd>
         </div>}
       </dl>
+      {model.health && <p role="status" className="text-sm text-muted">{model.health.status === 'success' ? `Ping: ${model.health.latencyMs} ms` : model.health.status === 'failure' ? `Kiểm tra thất bại${model.enabled ? '' : ' · Đã tắt'}` : 'Chưa kiểm tra'}{model.health.checkedAt ? ` · ${new Date(model.health.checkedAt).toLocaleString('vi-VN')}` : ''}</p>}
       {isOwner && connection?.status === 'success' && <p role="status" className="self-start rounded-full bg-mint/40 px-2.5 py-1 text-xs font-semibold text-primary">
         {Number.isInteger(connection.latencyMs) && connection.latencyMs >= 0
           ? `Kết nối thành công · ${connection.latencyMs} ms`

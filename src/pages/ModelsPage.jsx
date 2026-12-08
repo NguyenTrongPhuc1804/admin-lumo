@@ -9,7 +9,8 @@ export function ModelsPage({ isOwner }) {
   const listModels = useAdminStore((state) => state.listModels);
   const saveModel = useAdminStore((state) => state.saveModel);
   const deleteModel = useAdminStore((state) => state.deleteModel);
-  const verifyModel = useAdminStore((state) => state.verifyModel);
+  const startModelChecks = useAdminStore((state) => state.startModelChecks);
+  const readModelChecks = useAdminStore((state) => state.readModelChecks);
   const dialog = useRef(null);
   const [models, setModels] = useState([]);
   const [query, setQuery] = useState('');
@@ -19,7 +20,42 @@ export function ModelsPage({ isOwner }) {
   const [listError, setListError] = useState('');
   const [dialogError, setDialogError] = useState('');
   const [busy, setBusy] = useState('');
-  const [connections, setConnections] = useState({});
+  const [connections] = useState({});
+  const [batch, setBatch] = useState(null);
+  const checking = useRef(false);
+
+  useEffect(() => {
+    if (!batch?.batchId || batch.status !== 'running') return;
+    let active = true;
+    let timer;
+    async function poll() {
+      try {
+        const result = await readModelChecks(batch.batchId);
+        if (!active || !result) return;
+        if (result.status === 'running') {
+          setBatch(result);
+          timer = setTimeout(poll, 1500);
+        } else {
+          const updated = await listModels();
+          if (active) {
+            if (updated) setModels(updated);
+            setBatch(result);
+            checking.current = false;
+            setBusy('');
+          }
+        }
+      } catch (error) {
+        if (active) {
+          toast.error(error.message);
+          checking.current = false;
+          setBusy('');
+          setBatch(null);
+        }
+      }
+    }
+    void poll();
+    return () => { active = false; clearTimeout(timer); };
+  }, [batch?.batchId, batch?.status, readModelChecks, listModels]);
 
   useEffect(() => {
     let active = true;
@@ -45,20 +81,18 @@ export function ModelsPage({ isOwner }) {
   }
 
   async function checkConnection(model) {
-    if (!isOwner || busy || connections[model.id]?.status === 'checking') return;
-    setConnections((current) => ({ ...current, [model.id]: { status: 'checking' } }));
-    let result;
+    if (!isOwner || busy || checking.current) return;
+    if (!window.confirm('Kiểm tra có thể phát sinh phí API. Model thất bại sẽ bị tắt ngay. Tiếp tục?')) return;
+    checking.current = true;
+    setBusy('check');
     try {
-      const verified = await verifyModel(model);
-      if (verified) {
-        result = { status: 'success', latencyMs: verified.latencyMs };
-        toast.success(`Kết nối thành công: ${model.name}.`);
-      }
+      const result = await startModelChecks(model?.id);
+      if (!result) { checking.current = false; setBusy(''); return; }
+      setBatch({ batchId: result.batchId, status: 'running', completed: 0 });
     } catch (error) {
-      result = { status: 'error', message: error.message };
-      toast.error(`Kết nối thất bại: ${model.name}.`, { description: error.message });
-    } finally {
-      setConnections((current) => ({ ...current, [model.id]: result }));
+      checking.current = false;
+      setBusy('');
+      toast.error(error.message);
     }
   }
 
@@ -79,7 +113,6 @@ export function ModelsPage({ isOwner }) {
         toast.success(action === 'toggle' ? `Đã ${updated.enabled ? 'bật' : 'tắt'} ${updated.name}.` : `Đã lưu ${updated.name}.`);
       }
       if (inDialog) {
-        if (model) setConnections((current) => ({ ...current, [model.id]: undefined }));
         dialog.current?.close();
       }
     } catch (error) {
@@ -102,6 +135,10 @@ export function ModelsPage({ isOwner }) {
         </div>
         {isOwner && <button type="button" className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 font-semibold text-white shadow-sm hover:bg-accent disabled:opacity-50" aria-haspopup="dialog" disabled={loading || !!listError || !!busy} onClick={() => openEditor(null)}><Icon name="add_circle" />Thêm Model AI</button>}
       </section>
+      {isOwner && <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className="soft-button" disabled={loading || !!listError || !!busy || models.length === 0} onClick={() => checkConnection()}>Kiểm tra tất cả model</button>
+        {batch && <p role="status">{batch.status === 'running' ? 'Đang kiểm tra' : batch.status === 'complete' ? 'Đã kiểm tra' : 'Kiểm tra bị gián đoạn hoặc lỗi'}: {batch.completed ?? 0}/{batch.total ?? '…'}{batch.failed ? ` · ${batch.failed} thất bại` : ''}</p>}
+      </div>}
       <section aria-labelledby="model-list-title" className="grid min-w-0 gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">

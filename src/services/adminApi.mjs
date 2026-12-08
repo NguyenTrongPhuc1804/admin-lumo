@@ -33,6 +33,8 @@ export function createAdminApi(request = fetch, apiUrl = import.meta.env?.VITE_B
       : api(`/models/${encodeURIComponent(id)}`, { token, body, method: 'PUT' }),
     deleteModel: (id, token) => api(`/models/${encodeURIComponent(id)}`, { token, method: 'DELETE' }),
     verifyModel: (body, token) => api('/models/verify', { token, body, method: 'POST' }),
+    startModelChecks: (id, token) => api(id ? `/models/${encodeURIComponent(id)}/check` : '/models/check-all', { token, body: {}, method: 'POST' }),
+    readModelChecks: (id, token) => api(`/models/check-batches/${encodeURIComponent(id)}`, { token }),
     listUsers({ query, role, status, page, pageSize }, token) {
       const params = new URLSearchParams({ q: query.trim(), role, status, page, limit: pageSize });
       return api(`/users?${params}`, { token });

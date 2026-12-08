@@ -73,6 +73,16 @@ test('admin chỉ đọc và không nhận khóa; viewer không gọi API model'
   }
 });
 
+test('saved checks use batch endpoints, owner starts and admin only reads', async () => {
+  for (const role of ['owner', 'admin', 'viewer']) {
+    const { store, calls } = await signIn(role, () => json({ batchId: 'batch' }));
+    await store.getState().startModelChecks();
+    await store.getState().startModelChecks('model/1');
+    await store.getState().readModelChecks('batch');
+    assert.deepEqual(calls.map(([method, path]) => `${method} ${path}`), role === 'owner' ? ['POST /models/check-all', 'POST /models/model%2F1/check', 'GET /models/check-batches/batch'] : role === 'admin' ? ['GET /models/check-batches/batch'] : []);
+  }
+});
+
 test('401 từ Models xóa phiên và token đã lưu', async () => {
   const { store, entries } = await signIn('owner', () => json({ error: 'Phiên hết hạn' }, 401));
   await assert.rejects(store.getState().verifyModel(model), { status: 401 });

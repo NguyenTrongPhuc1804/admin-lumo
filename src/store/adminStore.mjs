@@ -182,6 +182,12 @@ export function createAdminStore(request = fetch, wait = 300, apiUrl = import.me
           return data;
         });
       },
+      startModelChecks(id) {
+        return settingsRequest(token => adminApi.startModelChecks(id, token));
+      },
+      readModelChecks(id) {
+        return settingsRequest(token => adminApi.readModelChecks(id, token), false);
+      },
       verifyModel({ id, code, baseUrl }) {
         return settingsRequest(async (token) => {
           const data = await adminApi.verifyModel({ id, model: code, baseUrl }, token);
