@@ -18,7 +18,10 @@ export function ModelCard({ model, isOwner, busy, connection, onToggle, onVerify
           <span className={`text-[11px] font-semibold ${model.enabled ? 'text-primary' : 'text-muted'}`}>{model.enabled ? 'Đang bật' : 'Đã tắt'}</span>
         </div>
       </div>
-      <p className="text-sm text-muted">{model.coinPrice > 0 ? `${model.coinPrice} xu / lần gọi AI` : 'Dùng hạn mức cơ bản'}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${model.tier === 'free' ? 'bg-mint/40 text-primary' : 'bg-panel text-ink'}`}>{model.tier === 'free' ? 'Free & Guest' : 'Pro'}</span>
+        {model.recommended && <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold text-primary">Tối ưu (Admin chọn)</span>}
+      </div>
       {model.description && <p className="whitespace-pre-line break-words text-muted">{model.description}</p>}
       <dl className="mt-auto grid gap-2">
         <div className="flex min-w-0 items-start gap-2 rounded-lg bg-panel px-3 py-2">

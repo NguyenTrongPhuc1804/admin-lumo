@@ -6,7 +6,7 @@ import { createServer } from 'vite';
 import { createAdminStore } from './store/adminStore.mjs';
 
 const apiUrl = 'https://admin.example.com';
-const model = { id: 'model/1', code: 'gemini', name: 'Gemini', description: '', baseUrl: 'https://provider.example.com/v1', enabled: true, order: 0, apiKey: 'abc...1234' };
+const model = { id: 'model/1', code: 'gemini', name: 'Gemini', description: '', baseUrl: 'https://provider.example.com/v1', tier: 'pro', recommended: false, enabled: true, order: 0, apiKey: 'abc...1234' };
 const { id, apiKey, ...fields } = model;
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
 
@@ -123,12 +123,11 @@ test('điều hướng, thẻ model và hộp thoại hiển thị theo quyền'
     assert.doesNotMatch(failedBonus, /disabled="" aria-label="Lưu cấu hình Mã giới thiệu bạn bè"/);
     assert.match(failedBonus, /role="alert"[^>]*>Không lưu được cấu hình bonus/);
     for (const isOwner of [true, false]) {
-      const models = { items: [{ id: 'free-model', name: 'Model được chọn', enabled: true }, { id: 'paid-model', name: 'Model tính xu', enabled: true, coinPrice: 5 }, { id: 'off-model', name: 'Model đang tắt', enabled: false }] };
-      const quotas = renderToStaticMarkup(createElement('div', null, createElement(QuotaPolicyForm, { isOwner, policy, draft: { ...policy, sharedAiModelId: 'free-model' }, models }), createElement(QuotaOverview, { isOwner, bonus: { rules: {} }, usage: { total: 0 } })));
+      const quotas = renderToStaticMarkup(createElement('div', null, createElement(QuotaPolicyForm, { isOwner, policy, draft: { ...policy } }), createElement(QuotaOverview, { isOwner, bonus: { rules: {} }, usage: { total: 0 } })));
       assert.match(quotas, /Model AI cho Free và Guest/);
-      assert.equal(quotas.includes('id="shared-ai-model"'), isOwner);
-      assert.match(quotas, /Model được chọn/);
-      assert.doesNotMatch(quotas, /Model tính xu|Model đang tắt/);
+      assert.doesNotMatch(quotas, /id="shared-ai-model"/);
+      assert.match(quotas, /href="#models"/);
+      assert.match(quotas, /Quản lý Model AI/);
       assert.match(quotas, /Khách vãng lai/);
       assert.match(quotas, /Free Registered/);
       assert.match(quotas, /Pro Gamer/);
@@ -144,10 +143,15 @@ test('điều hướng, thẻ model và hộp thoại hiển thị theo quyền'
     }
     const { ModelCard } = await vite.ssrLoadModule('/src/components/ModelCard.jsx');
     const ownerCard = renderToStaticMarkup(createElement(ModelCard, { model, isOwner: true }));
+    const freeBestCard = renderToStaticMarkup(createElement(ModelCard, { model: { ...model, tier: 'free', recommended: true }, isOwner: true }));
     const adminCard = renderToStaticMarkup(createElement(ModelCard, { model, isOwner: false }));
     assert.match(ownerCard, /role="switch" aria-checked="true"/);
     assert.match(ownerCard, /abc\.\.\.1234/);
     assert.match(ownerCard, /Kiểm tra kết nối/);
+    assert.match(ownerCard, />Pro</);
+    assert.doesNotMatch(ownerCard, /xu \/ lần gọi AI|Tối ưu \(Admin chọn\)/);
+    assert.match(freeBestCard, /Free &amp; Guest/);
+    assert.match(freeBestCard, /Tối ưu \(Admin chọn\)/);
     assert.match(adminCard, /Đang bật/);
     assert.match(adminCard, /https:\/\/provider\.example\.com\/v1/);
     assert.doesNotMatch(adminCard, /abc\.\.\.1234|API key|<button/);
@@ -165,10 +169,15 @@ test('điều hướng, thẻ model và hộp thoại hiển thị theo quyền'
     assert.doesNotMatch(failedCard, /Kết nối thành công| ms/);
 
     const { ModelDialog } = await vite.ssrLoadModule('/src/components/ModelDialog.jsx');
-    const edit = renderToStaticMarkup(createElement(ModelDialog, { model }));
+    const edit = renderToStaticMarkup(createElement(ModelDialog, { model: { ...model, tier: 'free', recommended: true } }));
     assert.match(edit, /name="apiKey"/);
     assert.match(edit, /Để trống để giữ khóa hiện tại/);
-    assert.doesNotMatch(edit, /abc\.\.\.1234/);
+    assert.match(edit, /<select[^>]*name="tier"/);
+    assert.match(edit, /value="free"/);
+    assert.match(edit, /value="pro"/);
+    assert.match(edit, /type="checkbox"[^>]*name="recommended"/);
+    assert.match(edit, /ping thấp nhất/);
+    assert.doesNotMatch(edit, /abc\.\.\.1234|name="coinPrice"/);
   } finally {
     await vite.close();
   }

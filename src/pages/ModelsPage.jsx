@@ -109,7 +109,11 @@ export function ModelsPage({ isOwner }) {
       } else {
         const updated = await saveModel(model?.id, action === 'toggle' ? { enabled: !model.enabled } : fields);
         if (!updated) return;
-        setModels((current) => model ? current.map((entry) => entry.id === model.id ? updated : entry) : [...current, updated]);
+        setModels((current) => {
+          const nextList = model ? current.map((entry) => entry.id === model.id ? updated : entry) : [...current, updated];
+          if (!updated.recommended) return nextList;
+          return nextList.map((entry) => entry.id !== updated.id && entry.tier === updated.tier ? { ...entry, recommended: false } : entry);
+        });
         toast.success(action === 'toggle' ? `Đã ${updated.enabled ? 'bật' : 'tắt'} ${updated.name}.` : `Đã lưu ${updated.name}.`);
       }
       if (inDialog) {
