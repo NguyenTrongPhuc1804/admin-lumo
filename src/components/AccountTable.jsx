@@ -5,7 +5,7 @@ const columns = ['Người dùng', 'Vai trò (Role)', 'Gói & Hạn mức dịch
 const date = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' });
 const number = new Intl.NumberFormat('en-US');
 
-function AccountRow({ account, checked, onChange, onChangeStatus, changing, canChangeUsers, isOwner, onEditPermission, onChangeWebRole }) {
+function AccountRow({ account, checked, onChange, onChangeStatus, changing, canChangeUsers, isOwner, onEditPermission, onChangeWebRole, onManagePro }) {
   const isWeb = account.provider === 'web';
   const [role, icon, tone] = roles[account.role] ?? roles.user;
   const blocked = account.status === 'blocked';
@@ -50,6 +50,7 @@ function AccountRow({ account, checked, onChange, onChangeStatus, changing, canC
           {account.webAdminGranted && <p className="mb-1 text-right text-xs font-semibold text-primary">Đã cấp quyền web admin</p>}
           <div className="flex flex-wrap justify-end gap-1">
             {(isOwner || (!account.webAdminGranted && account.role !== 'admin')) && <button type="button" className={`soft-button whitespace-nowrap ${blocked ? 'text-primary' : 'text-danger'}`} disabled={changing} onClick={() => onChangeStatus(account)}><Icon name={blocked ? 'lock_open' : 'lock'} />{blocked ? 'Mở khóa' : 'Khóa'}</button>}
+            {isOwner && <button type="button" className="soft-button" disabled={changing} onClick={() => onManagePro(account)}>Quản lý Pro</button>}
             {canGrant && <button type="button" className="soft-button" disabled={changing} onClick={() => onEditPermission(account, 'grant')}>Cấp quyền web admin</button>}
             {isOwner && account.webAdminGranted && <>
               {active && <button type="button" className="soft-button" disabled={changing} onClick={() => onEditPermission(account, 'reset-password')}>Đặt lại mật khẩu</button>}
@@ -62,7 +63,7 @@ function AccountRow({ account, checked, onChange, onChangeStatus, changing, canC
   );
 }
 
-export function AccountTable({ result, selected, toggleRows, pageSize, onPageChange, onPageSizeChange, onChangeStatus, changing, canChangeUsers, isOwner, onEditPermission, onChangeWebRole }) {
+export function AccountTable({ result, selected, toggleRows, pageSize, onPageChange, onPageSizeChange, onChangeStatus, changing, canChangeUsers, isOwner, onEditPermission, onChangeWebRole, onManagePro }) {
   const { rows, total, page, pageCount, start } = result;
   const pageIds = rows.filter(({ provider }) => provider !== 'web').map(({ id }) => id);
   const checkedCount = pageIds.filter((id) => selected.includes(id)).length;
@@ -79,7 +80,7 @@ export function AccountTable({ result, selected, toggleRows, pageSize, onPageCha
             {(canChangeUsers ? columns : columns.slice(0, -1)).map((label, index) => <th scope="col" className={`px-3 py-3 whitespace-nowrap ${index === 4 ? 'text-center' : ''} ${index === 5 ? 'text-right' : ''}`} key={label}>{label}</th>)}
           </tr></thead>
           <tbody>
-            {rows.map((account) => <AccountRow key={`${account.provider}:${account.id}`} account={account} checked={selected.includes(account.id)} onChange={(checked) => toggleRows([account.id], checked)} onChangeStatus={onChangeStatus} changing={changing} canChangeUsers={canChangeUsers} isOwner={isOwner} onEditPermission={onEditPermission} onChangeWebRole={onChangeWebRole} />)}
+            {rows.map((account) => <AccountRow key={`${account.provider}:${account.id}`} account={account} checked={selected.includes(account.id)} onChange={(checked) => toggleRows([account.id], checked)} onChangeStatus={onChangeStatus} changing={changing} canChangeUsers={canChangeUsers} isOwner={isOwner} onEditPermission={onEditPermission} onChangeWebRole={onChangeWebRole} onManagePro={onManagePro} />)}
             {!rows.length && <tr><td colSpan={canChangeUsers ? columns.length + 1 : columns.length - 1} className="p-8 text-center text-muted">Không tìm thấy tài khoản phù hợp.</td></tr>}
           </tbody>
         </table>

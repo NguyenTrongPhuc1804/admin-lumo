@@ -32,7 +32,7 @@ export function createAdminStore(request = fetch, wait = 300, apiUrl = import.me
       storedToken(null);
       clearTimeout(timer);
       version++;
-      set({ session: null, result: empty, filters: defaults, selected: [], loading: false, listError: '', changing: false });
+      set({ session: null, result: empty, filters: defaults, selected: [], loading: false, listError: '', changing: false, pendingProGrants: {} });
     }
 
     async function load() {
@@ -89,7 +89,7 @@ export function createAdminStore(request = fetch, wait = 300, apiUrl = import.me
     }
 
     return {
-      session: null, checking: true, filters: defaults, result: empty, selected: [], loading: false, listError: '', changing: false,
+      session: null, checking: true, filters: defaults, result: empty, selected: [], loading: false, listError: '', changing: false, pendingProGrants: {},
       async restoreSession() {
         const token = storedToken();
         try {
@@ -141,6 +141,34 @@ export function createAdminStore(request = fetch, wait = 300, apiUrl = import.me
           if (error.status === 401 && get().session === session) clearSession();
           throw error;
         }
+      },
+      getProGrants(id) {
+        return settingsRequest((token) => adminApi.getProGrants(id, token));
+      },
+      async grantPro(id, fields) {
+        const { session } = get();
+        if (session?.role !== 'owner' || session.mustChangePassword) return;
+        const payload = get().pendingProGrants[id] ?? { ...fields, requestId: fields.requestId ?? globalThis.crypto.randomUUID() };
+        set({ pendingProGrants: { ...get().pendingProGrants, [id]: payload } });
+        const clearPending = () => {
+          if (get().session !== session) return;
+          const pendingProGrants = { ...get().pendingProGrants };
+          delete pendingProGrants[id];
+          set({ pendingProGrants });
+        };
+        try {
+          return await ownerMutation(async (token) => {
+            const data = await adminApi.grantPro(id, payload, token);
+            clearPending();
+            return data;
+          });
+        } catch (error) {
+          if (error.status >= 400 && error.status < 500) clearPending();
+          throw error;
+        }
+      },
+      revokePro(id, grantId, reason) {
+        return ownerMutation((token) => adminApi.revokePro(id, grantId, reason, token));
       },
       getBonusRules() {
         return settingsRequest((token) => adminApi.getBonusRules(token), false);

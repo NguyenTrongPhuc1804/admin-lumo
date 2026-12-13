@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { AccountTable } from '../components/AccountTable.jsx';
+import { ProManagement } from '../components/ProManagement.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { WebAccountCreateButton } from '../components/WebAccountsSection.jsx';
 import { useAdminStore } from '../store/adminStore.mjs';
@@ -12,6 +13,7 @@ export function AccountsPage() {
     changeStatus, changing, changeWebAdmin, changeWebAccountRole, resetWebAccountPassword, revokeWebAccount,
   } = useAdminStore();
   const [permission, setPermission] = useState(null);
+  const [proAccount, setProAccount] = useState(null);
   const [permissionError, setPermissionError] = useState('');
   const [savingPermission, setSavingPermission] = useState(false);
   const isOwner = session.role === 'owner';
@@ -80,7 +82,7 @@ export function AccountsPage() {
         <div className="flex flex-wrap gap-2">
           <button className="soft-button" disabled><Icon name="tune" />Bộ lọc nâng cao</button>
           <button className="soft-button" disabled><Icon name="file_download" />Xuất CSV/Excel</button>
-          {isOwner && <WebAccountCreateButton disabled={changing || savingPermission || !!permission} />}
+          {isOwner && <WebAccountCreateButton disabled={changing || savingPermission || !!permission || !!proAccount} />}
         </div>
       </section>
       {isOwner && permission && <form key={`${permission.account.id}:${permission.action}`} onSubmit={submitPermission} className="grid gap-2 rounded-xl bg-white p-4 shadow-sm">
@@ -94,6 +96,7 @@ export function AccountsPage() {
           <button className="soft-button" type="button" disabled={savingPermission} onClick={() => { setPermission(null); setPermissionError(''); }}>Hủy</button>
         </div>
       </form>}
+      {isOwner && proAccount && <ProManagement key={proAccount.id} account={proAccount} onClose={() => setProAccount(null)} />}
       <section aria-label="Lọc tài khoản" className="flex flex-wrap gap-2 rounded-xl bg-white p-3 shadow-sm">
         <label className="relative min-w-0 basis-full lg:flex-1">
           <span className="sr-only">Tìm tài khoản</span>
@@ -114,7 +117,8 @@ export function AccountsPage() {
       {loading ? <p role="status">Đang tải tài khoản…</p> : <AccountTable
         result={result} selected={selected} toggleRows={toggleRows} pageSize={filters.pageSize}
         onPageChange={goToPage} onPageSizeChange={(size) => update('pageSize', size)}
-        onChangeStatus={confirmStatus} changing={changing || savingPermission || !!permission}
+        onChangeStatus={confirmStatus} changing={changing || savingPermission || !!permission || !!proAccount}
+        onManagePro={setProAccount}
         canChangeUsers={isOwner || session.role === 'admin'}
         isOwner={isOwner} onEditPermission={editPermission} onChangeWebRole={changeWebRole}
       />}

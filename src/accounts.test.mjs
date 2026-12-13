@@ -35,6 +35,9 @@ test('bảng hiển thị tài khoản web và Google; chỉ owner có thao tác
     assert.match(googleRow, /4 \/ 10/);
     assert.match(googleRow, /Khóa/);
     assert.match(googleRow, /Cấp quyền web admin/);
+    assert.match(googleRow, /Quản lý Pro/);
+    assert.doesNotMatch(webRow, /Quản lý Pro/);
+    assert.doesNotMatch(render(false, true), /Quản lý Pro/);
     for (const canChangeUsers of [true, false]) {
       const [readOnlyWeb] = render(false, canChangeUsers).match(/<tbody>(.*?)<\/tbody>/s)[1].match(/<tr\b.*?<\/tr>/gs);
       assert.doesNotMatch(readOnlyWeb, /<select|<button|<input/);
@@ -167,6 +170,72 @@ test('không gửi yêu cầu khóa tài khoản chỉ dùng web', async () => {
   await store.getState().login('owner', 'password');
   await store.getState().changeStatus({ id: 'web-1', provider: 'web', status: 'active' });
   assert.equal(store.getState().listError, '');
+});
+
+test('Owner quản lý Pro qua API và tải lại gói sau thay đổi; admin/viewer không gửi yêu cầu', async () => {
+  for (const role of ['owner', 'admin', 'viewer']) {
+    const calls = [];
+    const store = createAdminStore(async (url, options) => {
+      if (url.endsWith('/login')) return json({ username: role, role, token: 'token' });
+      calls.push([options.method, new URL(url).pathname, options.body && JSON.parse(options.body)]);
+      if (url.includes('/users?')) return page('user-1');
+      return json(options.method === 'GET' ? { grants: [] } : { grant: { id: 'request-123' } });
+    }, 0, apiUrl, sessionStorageStub());
+    await store.getState().login(role, 'password');
+    calls.length = 0;
+    const actions = store.getState();
+    await actions.getProGrants('user/1');
+    const fields = { requestId: 'request-123', days: 7, reason: 'Hỗ trợ khách hàng' };
+    await actions.grantPro('user/1', fields);
+    await actions.revokePro('user/1', 'request-123', 'Cấp nhầm');
+    assert.deepEqual(calls, role === 'owner' ? [
+      ['GET', '/lumo/api/admin-web/users/user%2F1/pro-grants', undefined],
+      ['POST', '/lumo/api/admin-web/users/user%2F1/pro-grants', fields],
+      ['GET', '/lumo/api/admin-web/users', undefined],
+      ['POST', '/lumo/api/admin-web/users/user%2F1/pro-grants/request-123/revoke', { reason: 'Cấp nhầm' }],
+      ['GET', '/lumo/api/admin-web/users', undefined],
+    ] : []);
+  }
+});
+
+test('thử lại cấp Pro giữ nguyên mã và nội dung sau lỗi mạng', async () => {
+  const sent = [];
+  const store = createAdminStore(async (url, options = {}) => {
+    if (url.endsWith('/pro-grants')) {
+      sent.push(JSON.parse(options.body));
+      if (sent.length === 1) throw new TypeError('Failed to fetch');
+      return json({ grant: { id: sent.at(-1).requestId } });
+    }
+    return json({ items: [], total: 0, page: 1, limit: 10 });
+  }, 0, apiUrl, sessionStorageStub());
+  store.setState({ session: { role: 'owner', token: 'owner-token' } });
+  await assert.rejects(store.getState().grantPro('mobile-user', { days: 7, reason: 'Hỗ trợ' }));
+  const pending = store.getState().pendingProGrants['mobile-user'];
+  assert.ok(pending.requestId);
+  await store.getState().grantPro('mobile-user', { days: 30, reason: 'Đã sửa' });
+  assert.deepEqual(sent[1], sent[0]);
+  assert.equal(sent[0].days, 7);
+  assert.equal(store.getState().pendingProGrants['mobile-user'], undefined);
+});
+
+test('lịch sử Pro hiển thị người cấp/thu hồi và chỉ cho thu hồi lượt còn hạn', async () => {
+  const vite = await createServer({ configFile: false, envFile: false, optimizeDeps: { noDiscovery: true, include: [] }, esbuild: { jsx: 'automatic' }, server: { middlewareMode: true, watch: null, ws: false } });
+  try {
+    const { ProGrantHistory } = await vite.ssrLoadModule('/src/components/ProManagement.jsx');
+    const html = renderToStaticMarkup(createElement(ProGrantHistory, {
+      grants: [
+        { id: 'active-grant', days: 7, coins: 70, actor: 'owner@example.com', reason: 'Hỗ trợ', createdAt: '2026-01-01', expiresAt: '2099-01-01' },
+        { id: 'revoked-grant', days: 30, coins: 300, actor: 'owner', reason: 'Ưu đãi', expiresAt: '2099-01-01', revokedAt: '2026-01-02', revokedBy: 'other-owner', revokeReason: 'Cấp nhầm' },
+        { id: 'expired-grant', days: 7, coins: 70, actor: 'owner', reason: 'Dùng thử', expiresAt: '2020-01-01' },
+      ],
+    }));
+    assert.match(html, /owner@example.com/);
+    assert.match(html, /70 xu/);
+    assert.match(html, /other-owner/);
+    assert.match(html, /Cấp nhầm/);
+    assert.equal((html.match(/<button/g) ?? []).length, 1);
+    assert.match(html, /Đã hết hạn/);
+  } finally { await vite.close(); }
 });
 
 const apiUrl = 'https://api.example/lumo';
