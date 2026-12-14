@@ -32,7 +32,7 @@ export function createAdminStore(request = fetch, wait = 300, apiUrl = import.me
       storedToken(null);
       clearTimeout(timer);
       version++;
-      set({ session: null, result: empty, filters: defaults, selected: [], loading: false, listError: '', changing: false, pendingProGrants: {} });
+      set({ session: null, result: empty, filters: defaults, selected: [], loading: false, listError: '', changing: false, pendingProGrants: {}, pendingCreditGrants: {} });
     }
 
     async function load() {
@@ -89,7 +89,7 @@ export function createAdminStore(request = fetch, wait = 300, apiUrl = import.me
     }
 
     return {
-      session: null, checking: true, filters: defaults, result: empty, selected: [], loading: false, listError: '', changing: false, pendingProGrants: {},
+      session: null, checking: true, filters: defaults, result: empty, selected: [], loading: false, listError: '', changing: false, pendingProGrants: {}, pendingCreditGrants: {},
       async restoreSession() {
         const token = storedToken();
         try {
@@ -145,6 +145,32 @@ export function createAdminStore(request = fetch, wait = 300, apiUrl = import.me
       getProGrants(id) {
         return settingsRequest((token) => adminApi.getProGrants(id, token));
       },
+      getCreditPolicy() { return settingsRequest(token => adminApi.getCreditPolicy(token), false); },
+      saveCreditPolicy(fields) { return settingsRequest(token => adminApi.saveCreditPolicy(fields, token)); },
+      getCredits(id) { return settingsRequest(token => adminApi.getCredits(id, token), false); },
+      async grantCredits(id, fields) {
+        const session = get().session;
+        if (session?.role !== 'owner' || session.mustChangePassword) return;
+        const payload = get().pendingCreditGrants[id] ?? { ...fields, requestId: globalThis.crypto.randomUUID() };
+        set({ pendingCreditGrants: { ...get().pendingCreditGrants, [id]: payload } });
+        const clear = () => {
+          if (get().session !== session) return;
+          const pendingCreditGrants = { ...get().pendingCreditGrants };
+          delete pendingCreditGrants[id];
+          set({ pendingCreditGrants });
+        };
+        try {
+          return await ownerMutation(async token => {
+            const result = await adminApi.grantCredits(id, payload, token);
+            clear();
+            return result;
+          });
+        } catch (error) {
+          if (error.status >= 400 && error.status < 500) clear();
+          throw error;
+        }
+      },
+      revokeCredits(id, grantId, reason) { return ownerMutation(token => adminApi.revokeCredits(id, grantId, reason, token)); },
       async grantPro(id, fields) {
         const { session } = get();
         if (session?.role !== 'owner' || session.mustChangePassword) return;

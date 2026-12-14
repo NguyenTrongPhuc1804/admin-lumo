@@ -224,13 +224,13 @@ test('lịch sử Pro hiển thị người cấp/thu hồi và chỉ cho thu h�
     const { ProGrantHistory } = await vite.ssrLoadModule('/src/components/ProManagement.jsx');
     const html = renderToStaticMarkup(createElement(ProGrantHistory, {
       grants: [
-        { id: 'active-grant', days: 7, coins: 70, actor: 'owner@example.com', reason: 'Hỗ trợ', createdAt: '2026-01-01', expiresAt: '2099-01-01' },
-        { id: 'revoked-grant', days: 30, coins: 300, actor: 'owner', reason: 'Ưu đãi', expiresAt: '2099-01-01', revokedAt: '2026-01-02', revokedBy: 'other-owner', revokeReason: 'Cấp nhầm' },
-        { id: 'expired-grant', days: 7, coins: 70, actor: 'owner', reason: 'Dùng thử', expiresAt: '2020-01-01' },
+        { id: 'active-grant', days: 7, credits: 70, actor: 'owner@example.com', reason: 'Hỗ trợ', createdAt: '2026-01-01', expiresAt: '2099-01-01' },
+        { id: 'revoked-grant', days: 30, credits: 300, actor: 'owner', reason: 'Ưu đãi', expiresAt: '2099-01-01', revokedAt: '2026-01-02', revokedBy: 'other-owner', revokeReason: 'Cấp nhầm' },
+        { id: 'expired-grant', days: 7, credits: 70, actor: 'owner', reason: 'Dùng thử', expiresAt: '2020-01-01' },
       ],
     }));
     assert.match(html, /owner@example.com/);
-    assert.match(html, /70 xu/);
+    assert.match(html, /70 lượt/);
     assert.match(html, /other-owner/);
     assert.match(html, /Cấp nhầm/);
     assert.equal((html.match(/<button/g) ?? []).length, 1);

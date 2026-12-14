@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Icon } from '../components/Icon.jsx';
 import { useAdminStore } from '../store/adminStore.mjs';
+import CreditPolicyPanel from '../components/CreditPolicyPanel.jsx';
 
 const tiers = [
   { key: 'guestLimit', icon: 'no_accounts', title: 'Khách vãng lai', subtitle: 'Không cần tài khoản', unit: 'lượt / bản cài', label: 'Tổng lượt thử', min: 0, max: 100, cycle: 'Không tự làm mới. Nhập 0 để tắt dùng thử.', features: ['Dịch thủ công bằng Lens', 'Google Dịch và nhóm model AI Free & Guest'] },
@@ -18,7 +19,7 @@ const periods = { day: 'Ngày', week: 'Tuần', month: 'Tháng', installation: '
 const groupLabels = { guest: 'Khách vãng lai', free: 'Free Registered' };
 const fields = { 'bonusRules.checkIn': 'Điểm danh hằng ngày (đã ngừng)', guestLimit: 'Hạn mức Guest', freeLimit: 'Hạn mức Free', sharedAiModelId: 'Model AI cho Free và Guest', ...Object.fromEntries(bonusRules.map(([key, , title]) => [`bonusRules.${key}`, title])) };
 const formatTime = (value) => new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
-const formatValue = (value, unit = 'xu') => value == null ? 'Chưa cấu hình' : typeof value === 'object'
+const formatValue = (value, unit = 'lượt') => value == null ? 'Chưa cấu hình' : typeof value === 'object'
   ? `${value.reward} ${unit}, tối đa ${value.maxClaims} lần / ${periods[value.period].toLowerCase()} · ${value.enabled ? 'Bật' : 'Tắt'}` : String(value);
 
 export function QuotaPolicyPage({ isOwner }) {
@@ -80,7 +81,7 @@ export function QuotaPolicyPage({ isOwner }) {
         setPolicy((current) => current?.revision === revision ? { ...current, revision: next.revision } : current);
         setAuditVersion((value) => value + 1);
         setBonusDrafts((current) => ({ ...current, [rule]: undefined }));
-        toast.success('Đã lưu cấu hình · Chưa cấp xu tự động');
+        toast.success('Đã lưu cấu hình · Chưa cấp lượt tự động');
       }
     } catch (err) {
       setConflict(err.status === 409);
@@ -140,6 +141,7 @@ export function QuotaPolicyPage({ isOwner }) {
       if (feedback?.key === key) setFeedback(null);
     }} />
     <QuotaAudit {...overview.audit} loading={!overview.audit} />
+    <CreditPolicyPanel isOwner={isOwner} />
   </>;
 }
 
@@ -193,10 +195,10 @@ export function QuotaOverview({ bonus, usage, isOwner, saving, blocked, onSave, 
   return <div className="grid items-start gap-4 xl:grid-cols-[3fr_2fr]">
     <section className="rounded-xl border border-line bg-white p-5" aria-labelledby="bonus-rules-title">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="bonus-rules-title" className="flex items-center gap-2 font-heading text-lg font-bold"><Icon name="card_giftcard" className="text-primary" />Quy tắc cấp xu bổ sung</h2>
+        <h2 id="bonus-rules-title" className="flex items-center gap-2 font-heading text-lg font-bold"><Icon name="card_giftcard" className="text-primary" />Quy tắc cấp lượt thưởng</h2>
         <span className="rounded-full bg-panel px-2.5 py-1 text-xs font-semibold text-muted">Chỉ lưu cấu hình</span>
       </div>
-      <p className="mt-1 text-sm text-muted">Các hình thức cấp xu tự động dự kiến chưa áp dụng cho người dùng.</p>
+      <p className="mt-1 text-sm text-muted">Chỉ cấu hình lượt thưởng không hết hạn; chưa tự động cấp từ quảng cáo hoặc giới thiệu.</p>
       {bonus?.error && <p className="mt-2 text-sm text-danger" role="alert">{bonus.error}</p>}
       {!bonus && <p className="mt-2 text-sm text-muted" role="status">Đang tải quy tắc…</p>}
       <ul className="mt-4 divide-y divide-line border-y border-line">
@@ -255,7 +257,7 @@ export function QuotaAudit({ items = [], error, loading }) {
       : items.length === 0 ? <p className="mt-3 text-sm text-muted">Chưa có điều chỉnh nào được ghi nhận.</p>
       : <ol className="mt-3 divide-y divide-line border-t border-line">{items.map(({ updatedBy, updatedAt, changes }, index) => <li key={`${updatedAt}:${index}`} className="py-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><strong className="break-all">{updatedBy}</strong><time dateTime={updatedAt} className="text-muted">{formatTime(updatedAt)}</time></div>
-        <ul className="mt-1 grid gap-1 text-sm text-muted">{changes.map(({ field, before, after }) => <li key={field}><span className="font-semibold text-ink">{fields[field]}:</span> {formatValue(before, field === 'bonusRules.checkIn' ? 'lượt' : 'xu')} → {formatValue(after, field === 'bonusRules.checkIn' ? 'lượt' : 'xu')}</li>)}</ul>
+        <ul className="mt-1 grid gap-1 text-sm text-muted">{changes.map(({ field, before, after }) => <li key={field}><span className="font-semibold text-ink">{fields[field]}:</span> {formatValue(before)} → {formatValue(after)}</li>)}</ul>
       </li>)}</ol>}
   </section>;
 }
