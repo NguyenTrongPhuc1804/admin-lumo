@@ -7,8 +7,7 @@ import CreditPolicyPanel from '../components/CreditPolicyPanel.jsx';
 const tiers = [
   { key: 'guestLimit', icon: 'no_accounts', title: 'Khách vãng lai', subtitle: 'Không cần tài khoản', unit: 'lượt / bản cài', label: 'Tổng lượt thử', min: 0, max: 100, cycle: 'Không tự làm mới. Nhập 0 để tắt dùng thử.', features: ['Dịch thủ công bằng Lens', 'Google Dịch và nhóm model AI Free & Guest'] },
   { key: 'freeLimit', icon: 'person', title: 'Free Registered', subtitle: 'Tài khoản miễn phí', unit: 'lượt / ngày', label: 'Lượt mỗi ngày', min: 1, max: 10000, cycle: 'Làm mới lúc 00:00 giờ Việt Nam.', features: ['Dịch thủ công bằng Lens', 'Google Dịch và nhóm model AI Free & Guest'] },
-  { icon: 'verified', title: 'Pro Gamer', subtitle: 'Gói thành viên', features: ['Hạn mức riêng', 'Quyền dùng model theo gói'] },
-  { icon: 'diamond', title: 'VIP & Studio', subtitle: 'Gói cho studio và nhóm', features: ['Hạn mức riêng', 'Quyền dùng model theo gói'] },
+  { icon: 'verified', title: 'Pro', subtitle: 'Gói thành viên', features: ['Định mức lượt mỗi tháng theo gói', 'Quyền dùng model theo gói'] },
 ];
 
 const bonusRules = [
@@ -158,7 +157,7 @@ export function QuotaPolicyForm({ policy, draft, isOwner, saving, blocked, feedb
         <h2 id="quota-tier-title" className="font-heading text-xl font-bold">Ma trận gói tài khoản</h2>
         <p className="text-muted">So sánh hạn mức, quyền dùng model và tính năng theo từng gói.</p>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
         {tiers.map(({ key, icon, title, subtitle, unit, cycle, label, min, max, features }) => <section key={title} className={`flex min-w-0 flex-col gap-4 rounded-xl border bg-white p-4 shadow-sm ${key === 'freeLimit' ? 'border-primary/40' : 'border-line'}`}>
           <header className="flex items-start gap-3">
             <span className={`grid size-10 shrink-0 place-items-center rounded-lg ${key ? 'bg-mint/30 text-primary' : 'bg-panel text-muted'}`}><Icon name={icon} /></span>
@@ -166,14 +165,14 @@ export function QuotaPolicyForm({ policy, draft, isOwner, saving, blocked, feedb
           </header>
           <div className="min-h-28 rounded-lg bg-panel p-3">
             <p className="text-xs font-semibold text-muted">Hạn mức dịch</p>
-            {key ? <><p className="mt-1 text-sm text-muted"><strong className="mr-1 text-2xl text-ink tabular-nums">{policy[key].toLocaleString('vi-VN')}</strong> {unit}</p><p className="mt-1 text-xs text-muted">{cycle}</p></> : <p className="mt-2 font-semibold text-muted">Chưa kích hoạt</p>}
+            {key ? <><p className="mt-1 text-sm text-muted"><strong className="mr-1 text-2xl text-ink tabular-nums">{policy[key].toLocaleString('vi-VN')}</strong> {unit}</p><p className="mt-1 text-xs text-muted">{cycle}</p></> : <p className="mt-2 text-sm text-muted">Định mức theo gói, cấu hình tại Gói bán trên Google Play bên dưới.</p>}
           </div>
           <div className="mb-auto">
-            <p className="text-xs font-bold">{key ? 'Tính năng & model' : 'Cấu hình dự kiến'}</p>
-            <ul className="mt-2 grid gap-1.5 text-xs text-muted">{features.map((feature) => <li key={feature} className="flex items-start gap-2"><Icon name={key ? 'check_circle' : 'remove'} className={key ? 'text-primary' : ''} />{feature}</li>)}</ul>
+            <p className="text-xs font-bold">Tính năng &amp; model</p>
+            <ul className="mt-2 grid gap-1.5 text-xs text-muted">{features.map((feature) => <li key={feature} className="flex items-start gap-2"><Icon name="check_circle" className="text-primary" />{feature}</li>)}</ul>
           </div>
-          {key && isOwner && <label className="grid gap-1 border-t border-line pt-3 text-sm font-semibold">{label}
-            <input className="control w-full" type="number" required min={min} max={max} step="1" disabled={!!saving || blocked} value={draft[key]} onChange={(event) => onChange(key, event.target.value)} />
+          {key && isOwner && <label htmlFor={key} className="grid gap-1 border-t border-line pt-3 text-sm font-semibold">{label}
+            <input id={key} className="control w-full" type="number" required min={min} max={max} step="1" disabled={!!saving || blocked} value={draft[key]} onChange={(event) => onChange(key, event.target.value)} />
           </label>}
         </section>)}
       </div>
@@ -243,7 +242,7 @@ export function QuotaOverview({ bonus, usage, isOwner, saving, blocked, onSave, 
           <div className="h-2 overflow-hidden rounded-full bg-panel" aria-hidden="true"><div style={{ width: `${share}%` }} className={`h-full ${key === 'free' ? 'bg-primary' : 'bg-accent'}`} /></div>
         </li>)}
       </ul>}
-      <p className="mt-4 border-t border-line pt-3 text-xs text-muted">Pro Gamer và VIP &amp; Studio chưa kích hoạt.</p>
+      <p className="mt-4 border-t border-line pt-3 text-xs text-muted">Chỉ thống kê lượt gọi AI của Free và Khách.</p>
     </section>
   </div>;
 }

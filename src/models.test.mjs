@@ -123,21 +123,32 @@ test('điều hướng, thẻ model và hộp thoại hiển thị theo quyền'
     assert.doesNotMatch(failedBonus, /disabled="" aria-label="Lưu cấu hình Mã giới thiệu bạn bè"/);
     assert.match(failedBonus, /role="alert"[^>]*>Không lưu được cấu hình bonus/);
     for (const isOwner of [true, false]) {
-      const quotas = renderToStaticMarkup(createElement('div', null, createElement(QuotaPolicyForm, { isOwner, policy, draft: { ...policy } }), createElement(QuotaOverview, { isOwner, bonus: { rules: {} }, usage: { total: 0 } })));
+      const quotas = renderToStaticMarkup(createElement('div', null, createElement(QuotaPolicyForm, { isOwner, policy, draft: { ...policy } }), createElement(QuotaOverview, { isOwner, bonus: { rules: {} }, usage: { total: 0 } }), createElement(QuotaAudit, { items: [] })));
       assert.match(quotas, /Model AI cho Free và Guest/);
       assert.doesNotMatch(quotas, /id="shared-ai-model"/);
       assert.match(quotas, /href="#models"/);
       assert.match(quotas, /Quản lý Model AI/);
       assert.match(quotas, /Khách vãng lai/);
       assert.match(quotas, /Free Registered/);
-      assert.match(quotas, /Pro Gamer/);
-      assert.match(quotas, /VIP &amp; Studio/);
+      assert.match(quotas, /<h3[^>]*>Pro<\/h3>/);
+      assert.equal((quotas.match(/<h3 class="font-heading text-lg/g) || []).length, 3);
+      assert.doesNotMatch(quotas, /VIP|Studio|Chưa kích hoạt|Pro Gamer/);
+      assert.match(quotas, /Định mức theo gói, cấu hình tại Gói bán trên Google Play bên dưới/);
+      assert.match(quotas, /Chỉ thống kê lượt gọi AI của Free và Khách/);
       assert.doesNotMatch(quotas, /Điểm danh hằng ngày/);
       assert.match(quotas, /Mã giới thiệu bạn bè/);
       assert.match(quotas, /Video tài trợ/);
       assert.match(quotas, /Chưa có dữ liệu lượt gọi AI/);
+      assert.match(quotas, /Quy tắc cấp lượt thưởng/);
+      assert.match(quotas, /Nhật ký điều chỉnh gần nhất/);
+      assert.match(quotas, /Chưa có điều chỉnh nào được ghi nhận/);
+      assert.match(quotas, /Nhập 0 để tắt dùng thử/);
+      assert.match(quotas, /00:00 giờ Việt Nam/);
       assert.doesNotMatch(quotas, /14\.8M|38\.0%|Lưu thay đổi Quy tắc/);
-      assert.equal((quotas.match(/<input/g) || []).length, isOwner ? 8 : 0);
+      if (isOwner) {
+        assert.match(quotas, /<input[^>]*id="guestLimit"[^>]*min="0" max="100"[^>]*value="3"/);
+        assert.match(quotas, /<input[^>]*id="freeLimit"[^>]*min="1" max="10000"[^>]*value="300"/);
+      } else assert.doesNotMatch(quotas, /id="guestLimit"|id="freeLimit"/);
       assert.equal((quotas.match(/role="switch"/g) || []).length, isOwner ? 2 : 0);
       assert.equal((quotas.match(/aria-label="Lưu cấu hình/g) || []).length, isOwner ? 2 : 0);
     }
@@ -181,4 +192,26 @@ test('điều hướng, thẻ model và hộp thoại hiển thị theo quyền'
   } finally {
     await vite.close();
   }
+});
+
+test('quota payload preserves limits and revision; conflict stays visible alongside bonus, audit and usage', async () => {
+  const { store, calls } = await signIn('owner', () => json({ error: 'Định mức đã thay đổi' }, 409));
+  await assert.rejects(store.getState().saveQuotaPolicy({ guestLimit: 0, freeLimit: 400, revision: 6 }), { status: 409 });
+  assert.deepEqual(calls, [['PUT', '/quota-policy', { guestLimit: 0, freeLimit: 400, revision: 6 }, 'Bearer test-token']]);
+  const vite = await createServer({ configFile: false, envFile: false, optimizeDeps: { noDiscovery: true }, esbuild: { jsx: 'automatic' }, server: { middlewareMode: true, watch: null, ws: false } });
+  try {
+    const { QuotaPolicyForm, QuotaOverview, QuotaAudit } = await vite.ssrLoadModule('/src/pages/QuotaPolicyPage.jsx');
+    const html = renderToStaticMarkup(createElement('div', null,
+      createElement(QuotaPolicyForm, { policy: { guestLimit: 3, freeLimit: 300 }, draft: { guestLimit: 0, freeLimit: 400 }, isOwner: true, blocked: true, feedback: { key: 'limits', message: 'Định mức đã thay đổi' } }),
+      createElement(QuotaOverview, { isOwner: true, bonus: { rules: {} }, usage: { total: 10, groups: [{ key: 'free', calls: 10, share: 100 }] } }),
+      createElement(QuotaAudit, { items: [{ updatedBy: 'owner', updatedAt: '2026-12-15T00:00:00Z', changes: [{ field: 'freeLimit', before: 300, after: 400 }] }] }),
+    ));
+    assert.match(html, /role="alert"[^>]*>Định mức đã thay đổi/);
+    assert.match(html, /id="freeLimit"[^>]*disabled=""[^>]*value="400"/);
+    assert.match(html, /Tải lại dữ liệu/);
+    assert.match(html, /Mã giới thiệu bạn bè/);
+    assert.match(html, /Video tài trợ/);
+    assert.match(html, /10 lượt · 100%/);
+    assert.match(html, /300 → 400/);
+  } finally { await vite.close(); }
 });
