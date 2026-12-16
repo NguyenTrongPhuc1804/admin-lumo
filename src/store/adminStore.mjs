@@ -3,11 +3,18 @@ import { createAdminApi } from '../services/adminApi.mjs';
 
 const defaults = { query: '', role: '', status: '', page: 1, pageSize: 10 };
 const empty = { rows: [], total: 0, page: 1, pageCount: 1, start: 0 };
+// Trạng thái trang chi tiết. Mỗi lần reset trả về object mới để không dùng chung mảng grants.
+const emptyDetail = () => ({ id: null, account: null, credits: null, grants: [], policy: null, loading: false, errors: {} });
 
 export function createAdminStore(request = fetch, wait = 300, apiUrl = import.meta.env?.VITE_BASE_URL_API, storage) {
   const adminApi = createAdminApi(request, apiUrl);
   const storageKey = `lumo-admin-token:${apiUrl?.trim().replace(/\/+$/, '') ?? ''}`;
   let version = 0;
+  // Bộ đếm riêng cho chi tiết: tải chi tiết không được làm hỏng danh sách và ngược lại.
+  let detailVersion = 0;
+  // Phiên đang sở hữu dữ liệu chi tiết. Khác `get().session` nghĩa là dữ liệu phải bị xóa
+  // trước khi dùng, kể cả khi session bị thay trực tiếp mà không qua clearSession.
+  let detailSession = null;
   let timer;
 
   function storedToken(token) {
@@ -22,9 +29,13 @@ export function createAdminStore(request = fetch, wait = 300, apiUrl = import.me
   }
 
   return create((set, get) => {
+    // Đổi phiên (login, xác minh token, đổi mật khẩu) là đổi chủ sở hữu dữ liệu chi tiết:
+    // vô hiệu hóa request chi tiết đang chạy và xóa ngay dữ liệu của phiên trước.
+    // Danh sách, bộ lọc và pending grant giữ nguyên như hợp đồng cũ.
     function setSession(session) {
       if (!session?.token) throw new Error('API quản trị chưa trả token đăng nhập');
       storedToken(session.token);
+      resetDetail();
       set({ session });
     }
 
@@ -32,7 +43,9 @@ export function createAdminStore(request = fetch, wait = 300, apiUrl = import.me
       storedToken(null);
       clearTimeout(timer);
       version++;
-      set({ session: null, result: empty, filters: defaults, selected: [], loading: false, listError: '', changing: false, pendingProGrants: {}, pendingCreditGrants: {} });
+      detailVersion++;
+      detailSession = null;
+      set({ session: null, result: empty, filters: defaults, selected: [], loading: false, listError: '', changing: false, pendingProGrants: {}, pendingCreditGrants: {}, accountDetail: emptyDetail() });
     }
 
     async function load() {
@@ -57,6 +70,60 @@ export function createAdminStore(request = fetch, wait = 300, apiUrl = import.me
     function canChangeUsers() {
       const { session } = get();
       return !session?.mustChangePassword && (session?.role === 'owner' || session?.role === 'admin');
+    }
+
+    // Khối phụ được phép đọc theo vai trò + loại tài khoản. Dùng cho cả việc gọi API
+    // và việc xóa dữ liệu cũ mà vai trò hiện tại không còn quyền xem.
+    // provider chưa biết (undefined) được coi là tài khoản ứng dụng.
+    function allowedBlocks(role, provider) {
+      const mobile = provider !== 'web';
+      return {
+        credits: mobile && (role === 'owner' || role === 'admin'),
+        grants: mobile && role === 'owner',
+        policy: mobile && role === 'owner',
+      };
+    }
+
+    // Xóa khối không được phép xem để dữ liệu của phiên trước không lộ sang phiên mới.
+    // Lỗi của khối bị cấm xem cũng bỏ theo, để không còn cảnh báo của dữ liệu đã không được tải.
+    function withoutForbiddenBlocks(detail, allowed) {
+      const errors = { ...detail.errors };
+      if (!allowed.credits) delete errors.credits;
+      if (!allowed.grants) delete errors.grants;
+      if (!allowed.policy) delete errors.policy;
+      return {
+        ...detail,
+        credits: allowed.credits ? detail.credits : null,
+        grants: allowed.grants ? detail.grants : [],
+        policy: allowed.policy ? detail.policy : null,
+        errors,
+      };
+    }
+
+    // Xóa riêng dữ liệu chi tiết và vô hiệu hóa request chi tiết đang chạy.
+    function resetDetail() {
+      detailVersion++;
+      detailSession = null;
+      set({ accountDetail: emptyDetail() });
+    }
+
+    // Đọc một API phụ của trang chi tiết: lỗi được ghi riêng theo khối (credits/grants/policy)
+    // để không che hồ sơ đã tải. Truyền promise đã tạo sẵn để các API chạy song song.
+    async function loadDetailBlock(key, promise, isCurrent) {
+      try {
+        const data = await promise;
+        if (!isCurrent()) return;
+        // Đọc lại thành công thì xóa đúng lỗi của khối này (các khối khác giữ nguyên trạng thái).
+        set((state) => {
+          const errors = { ...state.accountDetail.errors };
+          delete errors[key];
+          return { accountDetail: { ...state.accountDetail, [key]: key === 'grants' ? data?.grants ?? [] : data, errors } };
+        });
+      } catch (error) {
+        if (!isCurrent()) return;
+        if (error.status === 401) return clearSession();
+        set((state) => ({ accountDetail: { ...state.accountDetail, errors: { ...state.accountDetail.errors, [key]: { message: error.message, status: error.status ?? 0 } } } }));
+      }
     }
 
     async function ownerMutation(send, firstPage = false) {
@@ -89,7 +156,7 @@ export function createAdminStore(request = fetch, wait = 300, apiUrl = import.me
     }
 
     return {
-      session: null, checking: true, filters: defaults, result: empty, selected: [], loading: false, listError: '', changing: false, pendingProGrants: {}, pendingCreditGrants: {},
+      session: null, checking: true, filters: defaults, result: empty, selected: [], loading: false, listError: '', changing: false, pendingProGrants: {}, pendingCreditGrants: {}, accountDetail: emptyDetail(),
       async restoreSession() {
         const token = storedToken();
         try {
@@ -116,6 +183,75 @@ export function createAdminStore(request = fetch, wait = 300, apiUrl = import.me
         try { await adminApi.logout(session.token); } catch (error) { if (error.status !== 401) throw error; }
       },
       load,
+      /**
+       * Tải trang chi tiết theo ID (độc lập với danh sách đang lọc).
+       * - Session khác phiên đã ghi dữ liệu, hoặc đổi ID: xóa dữ liệu cũ ngay
+       *   (kể cả khối mà vai trò mới không được xem) để không lộ dữ liệu phiên trước.
+       * - Cùng phiên, cùng ID: giữ dữ liệu và lỗi đã có, tải lại; mỗi khối tự xóa lỗi của mình
+       *   khi đọc lại thành công (profile thất bại không được xóa lỗi của khối chưa đọc lại).
+       * - Profile là bắt buộc; API phụ (credits/grants/policy) chạy song song sau profile.
+       *   loading chỉ về false khi các API phụ đã xong (hoặc lỗi riêng của chúng đã ghi).
+       *   UI phân biệt "đã có hồ sơ" bằng accountDetail.account, không dựa vào loading.
+       */
+      async loadAccountDetail(id) {
+        const { session, accountDetail } = get();
+        if (!session || session.mustChangePassword) return;
+        // Dữ liệu chi tiết thuộc sở hữu của một phiên. So sánh với phiên đã ghi dữ liệu
+        // (không chỉ object id) nên session bị thay trực tiếp cũng bị coi là phiên mới.
+        const sessionChanged = detailSession !== session;
+        const changedId = sessionChanged || accountDetail.id !== id;
+        detailSession = session;
+        const allowed = allowedBlocks(session.role, accountDetail.account?.provider);
+        // Cùng ID: bỏ lỗi profile (sắp đọc lại) nhưng giữ lỗi của các khối phụ chưa được tải lại.
+        // Nếu profile lỗi tiếp thì các khối đó vẫn hiện "chưa đọc được", không bị trình bày
+        // như dữ liệu rỗng hay chưa cấu hình.
+        const otherErrors = { ...accountDetail.errors };
+        delete otherErrors.profile;
+        set({
+          accountDetail: changedId
+            ? { ...emptyDetail(), id, loading: true }
+            : { ...withoutForbiddenBlocks({ ...accountDetail, errors: otherErrors }, allowed), loading: true },
+        });
+        // Hai điều kiện chống response cũ: bộ đếm riêng của chi tiết và chính object session.
+        const current = ++detailVersion;
+        const isCurrent = () => current === detailVersion && get().session === session;
+
+        let account;
+        try {
+          const data = await adminApi.getUser(id, session.token);
+          if (!isCurrent()) return;
+          account = data.account;
+          // Ghi profile ngay để UI render được, nhưng vẫn giữ loading cho tới khi API phụ xong.
+          // Tài khoản web (hoặc vai trò không đủ quyền) không mang khối phụ nào.
+          const profileBlocks = allowedBlocks(session.role, account?.provider);
+          set((state) => ({ accountDetail: { ...withoutForbiddenBlocks({ ...state.accountDetail, account }, profileBlocks), loading: true } }));
+        } catch (error) {
+          if (!isCurrent()) return;
+          if (error.status === 401) return clearSession();
+          // 400/404 nghĩa là tài khoản không còn xem được: bỏ dữ liệu cũ, không gọi API phụ.
+          const removed = error.status === 400 || error.status === 404;
+          set({
+            accountDetail: {
+              ...get().accountDetail,
+              ...(removed ? { account: null, credits: null, grants: [], policy: null } : {}),
+              loading: false,
+              errors: { ...get().accountDetail.errors, profile: { message: error.message, status: error.status ?? 0 } },
+            },
+          });
+          return;
+        }
+
+        // Chỉ gọi API phụ mà vai trò hiện tại được phép; tài khoản web chỉ có hồ sơ.
+        const own = allowedBlocks(session.role, account?.provider);
+        const tasks = [];
+        if (own.credits) tasks.push(loadDetailBlock('credits', adminApi.getCredits(id, session.token), isCurrent));
+        if (own.grants) tasks.push(loadDetailBlock('grants', adminApi.getProGrants(id, session.token), isCurrent));
+        if (own.policy) tasks.push(loadDetailBlock('policy', adminApi.getCreditPolicy(session.token), isCurrent));
+        await Promise.all(tasks);
+        if (!isCurrent()) return;
+        set((state) => ({ accountDetail: { ...state.accountDetail, loading: false } }));
+      },
+      clearAccountDetail() { resetDetail(); },
       update(key, value) {
         version++;
         clearTimeout(timer);
@@ -156,6 +292,9 @@ export function createAdminStore(request = fetch, wait = 300, apiUrl = import.me
         const clear = () => {
           if (get().session !== session) return;
           const pendingCreditGrants = { ...get().pendingCreditGrants };
+          // Chỉ xóa đúng yêu cầu này. Response muộn (hoặc 4xx) của yêu cầu cũ không được
+          // xóa pending của yêu cầu mới (requestId khác), nếu không lần cấp trùng sẽ không bị chặn.
+          if (pendingCreditGrants[id]?.requestId !== payload.requestId) return;
           delete pendingCreditGrants[id];
           set({ pendingCreditGrants });
         };
@@ -179,6 +318,8 @@ export function createAdminStore(request = fetch, wait = 300, apiUrl = import.me
         const clearPending = () => {
           if (get().session !== session) return;
           const pendingProGrants = { ...get().pendingProGrants };
+          // So requestId: response muộn/4xx của yêu cầu cũ không được xóa pending mới.
+          if (pendingProGrants[id]?.requestId !== payload.requestId) return;
           delete pendingProGrants[id];
           set({ pendingProGrants });
         };

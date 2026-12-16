@@ -16,6 +16,7 @@ export function createAdminApi(request = fetch, apiUrl = import.meta.env?.VITE_B
   return {
     getCreditPolicy: token => api('/credit-policy', { token }),
     saveCreditPolicy: (body, token) => api('/credit-policy', { token, body, method: 'PUT' }),
+    getUser: (id, token) => api(`/users/${encodeURIComponent(id)}`, { token }),
     getCredits: (id, token) => api(`/users/${encodeURIComponent(id)}/credits`, { token }),
     grantCredits: (id, body, token) => api(`/users/${encodeURIComponent(id)}/credit-grants`, { token, body }),
     revokeCredits: (id, grantId, reason, token) => api(`/users/${encodeURIComponent(id)}/credit-grants/${encodeURIComponent(grantId)}/revoke`, { token, body: { reason } }),

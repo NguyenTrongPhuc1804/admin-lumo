@@ -4,8 +4,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import { createAdminStore } from './store/adminStore.mjs';
+import { parseAccountRoute } from './utils/account-route.mjs';
 
-test('bảng hiển thị tài khoản web và Google; chỉ owner có thao tác web', async () => {
+test('bảng dẫn tới trang chi tiết cho mọi người đọc; không còn form quyền hay checkbox trên danh sách', async () => {
   const vite = await createServer({
     configFile: false,
     envFile: false,
@@ -15,33 +16,85 @@ test('bảng hiển thị tài khoản web và Google; chỉ owner có thao tác
   });
   try {
     const { AccountTable } = await vite.ssrLoadModule('/src/components/AccountTable.jsx');
-    const render = (isOwner, canChangeUsers) => renderToStaticMarkup(createElement(AccountTable, {
-      result: { rows: [
-        { id: 'web-1', provider: 'web', email: 'web@example.com', name: '', role: 'user', webAdminRole: 'viewer', status: 'active', lastLoginAt: null },
-        { id: 'google-1', provider: 'google', email: 'google@example.com', name: 'Google User', role: 'user', status: 'active', lastLoginAt: null, plan: 'Cơ bản', usageCount: 4, dailyLimit: 10 },
-      ], total: 2, page: 1, pageCount: 1, start: 0 },
-      selected: [], pageSize: 10, isOwner, canChangeUsers,
+    // ID phải là ObjectId 24 hex thật: server trả _id MongoDB cho cả tài khoản web,
+    // và link chỉ mở được khi parser của App chấp nhận đúng ID đó.
+    const webRowId = '507f1f77bcf86cd799439012';
+    const googleRowId = '507f1f77bcf86cd799439011';
+    const rows = [
+      { id: webRowId, provider: 'web', email: 'web@example.com', name: '', role: 'user', webAdminRole: 'viewer', status: 'active', lastLoginAt: null },
+      { id: googleRowId, provider: 'google', email: 'google@example.com', name: 'Google User', role: 'user', status: 'active', webAdminGranted: true, lastLoginAt: '2026-12-12T02:57:00Z', plan: 'pro', proExpiresAt: '2027-06-30T00:00:00Z', usageCount: 4, dailyLimit: 10 },
+    ];
+    const render = (session) => renderToStaticMarkup(createElement(AccountTable, {
+      result: { rows, total: 2, page: 1, pageCount: 1, start: 0 },
+      session, pageSize: 10,
+      onPageChange() {}, onPageSizeChange() {}, onChangeStatus() {}, changing: false,
     }));
-    const [webRow, googleRow] = render(true, true).match(/<tbody>(.*?)<\/tbody>/s)[1].match(/<tr\b.*?<\/tr>/gs);
+
+    for (const session of [{ role: 'owner' }, { role: 'admin' }, { role: 'viewer' }]) {
+      const html = render(session);
+      const [webRow, googleRow] = html.match(/<tbody>(.*?)<\/tbody>/s)[1].match(/<tr\b.*?<\/tr>/gs);
+      // Mọi vai trò (kể cả viewer) đều mở được chi tiết bằng link thật.
+      assert.match(webRow, new RegExp(`href="#accounts/${webRowId}"`), session.role);
+      assert.match(googleRow, new RegExp(`href="#accounts/${googleRowId}"`), session.role);
+      assert.match(googleRow, /Chi tiết/, session.role);
+      // Link phải qua parser thật của App: link web trước đây dùng ID không phải 24 hex
+      // nên bấm vào sẽ ra màn hình "route không hợp lệ" mà test vẫn xanh.
+      for (const id of [webRowId, googleRowId]) {
+        assert.deepEqual(parseAccountRoute(`#accounts/${id}`), { page: 'accounts', accountId: id, invalid: false }, session.role);
+      }
+      // Form quyền, đổi role và checkbox đã chuyển sang trang chi tiết (kiểm trên từng hàng).
+      for (const row of [webRow, googleRow]) {
+        assert.doesNotMatch(row, /<select|<textarea|type="checkbox"/, session.role);
+        assert.doesNotMatch(row, /Cấp quyền web admin|Đặt lại mật khẩu|Thu hồi quyền/, session.role);
+      }
+      assert.doesNotMatch(html, /Khóa hàng loạt|Bỏ chọn tất cả|Cấp \+500 lượt/, session.role);
+    }
+
+    const ownerHtml = render({ role: 'owner' });
+    const [webRow, googleRow] = ownerHtml.match(/<tbody>(.*?)<\/tbody>/s)[1].match(/<tr\b.*?<\/tr>/gs);
     assert.match(webRow, /web@example\.com/);
     assert.match(webRow, /Chỉ dùng web/);
-    assert.match(webRow, /Người dùng/);
     assert.match(webRow, /<td[^>]*>—<\/td>/);
-    assert.match(webRow, /<option value="viewer" selected="">Người dùng<\/option>/);
-    assert.match(webRow, /Đặt lại mật khẩu/);
-    assert.match(webRow, /Thu hồi quyền/);
-    assert.doesNotMatch(webRow, /NaN|Không giới hạn|Khóa|Cấp quyền web admin/);
     assert.match(googleRow, />Google<\/span>/);
     assert.match(googleRow, /4 \/ 10/);
+    // Nhãn đúng nghĩa: lượt dùng trong ngày, không phải số lượt Pro đã tiêu thụ.
+    assert.match(ownerHtml, /Lượt dùng trong ngày/);
+    assert.doesNotMatch(ownerHtml, /Lượt Pro đã dùng|Mức tiêu thụ Pro/);
+    assert.match(googleRow, /Hạn Pro: 30\/06\/2027/);
     assert.match(googleRow, /Khóa/);
-    assert.match(googleRow, /Cấp quyền web admin/);
     assert.match(googleRow, /Quản lý Pro/);
     assert.doesNotMatch(webRow, /Quản lý Pro/);
-    assert.doesNotMatch(render(false, true), /Quản lý Pro/);
-    for (const canChangeUsers of [true, false]) {
-      const [readOnlyWeb] = render(false, canChangeUsers).match(/<tbody>(.*?)<\/tbody>/s)[1].match(/<tr\b.*?<\/tr>/gs);
-      assert.doesNotMatch(readOnlyWeb, /<select|<button|<input/);
-    }
+    // Không sao chép KPI/thiết bị/OCR/sắp xếp của mockup.
+    assert.doesNotMatch(ownerHtml, /128,450|99\.8|Thiết bị|OCR|Moderator|Enterprise|VIP/);
+  } finally {
+    await vite.close();
+  }
+});
+
+test('quyền web chuyển sang panel ở trang chi tiết, không còn trên danh sách', async () => {
+  const vite = await createServer({
+    configFile: false, envFile: false, optimizeDeps: { noDiscovery: true, include: [] },
+    esbuild: { jsx: 'automatic' }, server: { middlewareMode: true, watch: null, ws: false },
+  });
+  try {
+    const { AccountPermissionPanel } = await vite.ssrLoadModule('/src/components/AccountPermissionPanel.jsx');
+    const { AccountTable } = await vite.ssrLoadModule('/src/components/AccountTable.jsx');
+    const granted = { id: '507f1f77bcf86cd799439011', provider: 'google', email: 'g@example.com', role: 'user', status: 'active', webAdminGranted: true, webAdminLoginEmail: 'admin-web@example.com' };
+    const panel = renderToStaticMarkup(createElement(AccountPermissionPanel, { account: granted }));
+    assert.match(panel, /Đặt lại mật khẩu/);
+    assert.match(panel, /Thu hồi quyền web admin/);
+    assert.doesNotMatch(panel, /Cấp quyền web admin/);
+
+    const notGranted = renderToStaticMarkup(createElement(AccountPermissionPanel, { account: { ...granted, webAdminGranted: false } }));
+    assert.match(notGranted, /Cấp quyền web admin/);
+
+    const table = renderToStaticMarkup(createElement(AccountTable, {
+      result: { rows: [granted], total: 1, page: 1, pageCount: 1, start: 0 },
+      session: { role: 'owner' }, pageSize: 10,
+      onPageChange() {}, onPageSizeChange() {}, onChangeStatus() {}, changing: false,
+    }));
+    assert.doesNotMatch(table, /Cấp quyền web admin|Đặt lại mật khẩu|Thu hồi quyền|webAdminLoginEmail/);
+    assert.match(table, /href="#accounts\/507f1f77bcf86cd799439011"/);
   } finally {
     await vite.close();
   }
