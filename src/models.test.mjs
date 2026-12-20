@@ -153,6 +153,14 @@ test('điều hướng, thẻ model và hộp thoại hiển thị theo quyền'
       assert.equal((quotas.match(/aria-label="Lưu cấu hình/g) || []).length, isOwner ? 2 : 0);
     }
     const { ModelCard } = await vite.ssrLoadModule('/src/components/ModelCard.jsx');
+    const renderHealth = (health) => renderToStaticMarkup(createElement(ModelCard, { model: { ...model, health }, isOwner: true }));
+    assert.match(renderHealth(undefined), /Chưa kiểm tra/);
+    for (const latencyMs of [0, 1999, 2000, 4999, 5000]) assert.match(renderHealth({ status: 'success', latencyMs }), new RegExp(`${latencyMs.toLocaleString('vi-VN')} ms`));
+    assert.doesNotMatch(renderHealth({ status: 'failure', latencyMs: 456 }), /456 ms/);
+    assert.match(renderHealth({ status: 'failure' }), /Kiểm tra thất bại/);
+    assert.match(renderHealth({ status: 'success', latencyMs: -1 }), /Chưa có số đo/);
+    assert.match(renderHealth({ status: 'success', latencyMs: 0, checkedAt: 'invalid' }), /Chưa có dữ liệu/);
+    assert.doesNotMatch(renderHealth({ checkedAt: 'invalid' }), /Invalid Date/);
     const ownerCard = renderToStaticMarkup(createElement(ModelCard, { model, isOwner: true }));
     const freeBestCard = renderToStaticMarkup(createElement(ModelCard, { model: { ...model, tier: 'free', recommended: true }, isOwner: true }));
     const adminCard = renderToStaticMarkup(createElement(ModelCard, { model, isOwner: false }));
